@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>验证码演示 - Elysia-vue-admin</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            line-height: 1.6;
+        }
+        .demo-section {
+            margin: 20px 0;
+            padding: 20px;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            background-color: #f9f9f9;
+        }
+        .captcha-container {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin: 10px 0;
+        }
+        .captcha-image {
+            border: 1px solid #ccc;
+            border-radius: 4px;
+        }
+        button {
+            padding: 8px 16px;
+            background-color: #007bff;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        button:hover {
+            background-color: #0056b3;
+        }
+        input[type="text"] {
+            padding: 8px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            width: 100px;
+        }
+        .result {
+            margin-top: 10px;
+            padding: 10px;
+            border-radius: 4px;
+        }
+        .success {
+            background-color: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+        .error {
+            background-color: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+        .code-block {
+            background-color: #f4f4f4;
+            padding: 10px;
+            border-radius: 4px;
+            font-family: monospace;
+            white-space: pre-wrap;
+            overflow-x: auto;
+        }
+    </style>
+</head>
+<body>
+    <h1>Elysia-vue-admin 验证码演示</h1>
+    
+    <div class="demo-section">
+        <h2>管理员验证码</h2>
+        <p>后台管理员登录使用的验证码，支持数字、字母、混合三种类型。</p>
+        
+        <div class="captcha-container">
+            <img id="adminCaptcha" class="captcha-image" alt="管理员验证码" style="display: none;">
+            <input type="text" id="adminCaptchaInput" placeholder="输入验证码">
+            <button onclick="getAdminCaptcha()">获取验证码</button>
+            <button onclick="verifyAdminCaptcha()">验证登录</button>
+        </div>
+        
+        <div id="adminResult"></div>
+        
+        <p><strong>API接口:</strong></p>
+        <div class="code-block">GET /admin/auth/captcha</div>
+    </div>
+    
+    <div class="demo-section">
+        <h2>用户验证码</h2>
+        <p>前台用户登录使用的验证码，通常为4位数字。</p>
+        
+        <div class="captcha-container">
+            <img id="userCaptcha" class="captcha-image" alt="用户验证码" style="display: none;">
+            <input type="text" id="userCaptchaInput" placeholder="输入验证码">
+            <button onclick="getUserCaptcha()">获取验证码</button>
+            <button onclick="verifyUserCaptcha()">验证登录</button>
+        </div>
+        
+        <div id="userResult"></div>
+        
+        <p><strong>API接口:</strong></p>
+        <div class="code-block">GET /api/auth/captcha</div>
+    </div>
+    
+    <div class="demo-section">
+        <h2>使用说明</h2>
+        <ol>
+            <li>点击"获取验证码"按钮获取验证码图像</li>
+            <li>输入图像中显示的验证码</li>
+            <li>点击"验证登录"测试验证流程</li>
+        </ol>
+        
+        <p><strong>响应格式:</strong></p>
+        <div class="code-block">{
+  "code": 200,
+  "data": {
+    "captchaId": "验证码ID",
+    "captchaImage": "data:image/png;base64,图像数据",
+    "enabled": true
+  },
+  "msg": "验证码获取成功"
+}</div>
+    </div>
+
+    <script>
+        const API_BASE = 'http://localhost:3001';
+        let adminCaptchaId = null;
+        let userCaptchaId = null;
+
+        async function getAdminCaptcha() {
+            try {
+                const response = await fetch(`${API_BASE}/admin/auth/captcha`);
+                const result = await response.json();
+                
+                if (result.code === 200) {
+                    const img = document.getElementById('adminCaptcha');
+                    img.src = result.data.captchaImage;
+                    img.style.display = 'inline-block';
+                    adminCaptchaId = result.data.captchaId;
+                    showResult('adminResult', '验证码获取成功', 'success');
+                } else {
+                    showResult('adminResult', result.msg, 'error');
+                }
+            } catch (error) {
+                showResult('adminResult', '获取验证码失败: ' + error.message, 'error');
+            }
+        }
+
+        async function getUserCaptcha() {
+            try {
+                const response = await fetch(`${API_BASE}/api/auth/captcha`);
+                const result = await response.json();
+                
+                if (result.code === 200) {
+                    const img = document.getElementById('userCaptcha');
+                    img.src = result.data.captchaImage;
+                    img.style.display = 'inline-block';
+                    userCaptchaId = result.data.captchaId;
+                    showResult('userResult', '验证码获取成功', 'success');
+                } else {
+                    showResult('userResult', result.msg, 'error');
+                }
+            } catch (error) {
+                showResult('userResult', '获取验证码失败: ' + error.message, 'error');
+            }
+        }
+
+        async function verifyAdminCaptcha() {
+            const captcha = document.getElementById('adminCaptchaInput').value;
+            if (!captcha || !adminCaptchaId) {
+                showResult('adminResult', '请先获取验证码并输入', 'error');
+                return;
+            }
+
+            try {
+                const response = await fetch(`${API_BASE}/admin/auth/login`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        username: 'demo',
+                        password: 'demo',
+                        captcha: captcha,
+                        captchaId: adminCaptchaId
+                    })
+                });
+                
+                const result = await response.json();
+                showResult('adminResult', `模拟登录结果: ${result.msg}`, result.code === 200 ? 'success' : 'error');
+            } catch (error) {
+                showResult('adminResult', '验证失败: ' + error.message, 'error');
+            }
+        }
+
+        async function verifyUserCaptcha() {
+            const captcha = document.getElementById('userCaptchaInput').value;
+            if (!captcha || !userCaptchaId) {
+                showResult('userResult', '请先获取验证码并输入', 'error');
+                return;
+            }
+
+            try {
+                const response = await fetch(`${API_BASE}/api/auth/login`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        username: 'demo',
+                        password: 'demo',
+                        captcha: captcha,
+                        captchaId: userCaptchaId
+                    })
+                });
+                
+                const result = await response.json();
+                showResult('userResult', `模拟登录结果: ${result.msg}`, result.code === 200 ? 'success' : 'error');
+            } catch (error) {
+                showResult('userResult', '验证失败: ' + error.message, 'error');
+            }
+        }
+
+        function showResult(elementId, message, type) {
+            const resultDiv = document.getElementById(elementId);
+            resultDiv.textContent = message;
+            resultDiv.className = `result ${type}`;
+        }
+    </script>
+</body>
+</html>

@@ -14,11 +14,17 @@ export const loginSchema = t.Object({
   }),
   captcha: t.Optional(t.String()),
   captchaId: t.Optional(t.String()),
+}, {
+  error: '请提供有效的用户名和密码' // 整个对象的错误消息
 });
 
 // 刷新Token验证器
 export const refreshTokenSchema = t.Object({
-  refreshToken: t.String(),
+  refreshToken: t.String({
+    error: '请提供有效的刷新令牌'
+  }),
+}, {
+  error: '请提供有效的刷新令牌'
 });
 
 // 修改密码验证器
@@ -33,6 +39,8 @@ export const changePasswordSchema = t.Object({
     maxLength: 50,
     error: '新密码必须在6-50个字符之间',
   }),
+}, {
+  error: '请提供有效的原密码和新密码'
 });
 
 // 创建管理员验证器
@@ -85,6 +93,8 @@ export const createAdminSchema = t.Object({
       }
     )
   ),
+}, {
+  error: '请提供有效的管理员信息'
 });
 
 // 更新管理员验证器
@@ -127,6 +137,8 @@ export const updateAdminSchema = t.Object({
       }
     )
   ),
+}, {
+  error: '请提供有效的管理员信息'
 });
 
 // 管理员查询参数验证器
@@ -152,4 +164,6 @@ export const adminQuerySchema = t.Object({
     })
   ),
   roleId: t.Optional(t.Number()),
+}, {
+  error: '查询参数格式不正确'
 });

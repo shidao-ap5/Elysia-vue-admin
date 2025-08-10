@@ -218,7 +218,14 @@ export const getAdminPermissions = async (adminId: number) => {
         roleId: { in: roleIds },
       },
       include: {
-        permission: true,
+        permission: {
+          select: {
+            id: true,
+            name: true,
+            code: true,
+            // 不包含 typeCode，因为数据库中可能不存在该列
+          }
+        },
       },
     });
 

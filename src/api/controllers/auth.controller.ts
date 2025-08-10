@@ -13,6 +13,7 @@ import { loginSchema, refreshTokenSchema, registerSchema, changePasswordSchema }
 import { success, unauthorized, badRequest } from '../../common/utils/response';
 import { prisma, redisClient } from '../../common/config/database';
 import { generateRandomString } from '../../common/utils/crypto';
+import { generateCaptchaImage, generateCaptchaText } from '../../common/utils/captcha';
 import { jwtConfig, refreshJwtConfig, securityConfig } from '../../common/config';
 
 // 用户认证控制器
@@ -231,26 +232,35 @@ export const apiAuthController = new Elysia({ prefix: '/auth' })
   
   // 获取验证码
   .get('/captcha', async ({ set }) => {
-    // 生成验证码ID和验证码
-    const captchaId = generateRandomString(32);
-    const captcha = Math.floor(100000 + Math.random() * 900000).toString();
-    
     try {
-      // 在实际项目中，你应该使用图形验证码库生成图像
-      // 这里简化处理，直接返回验证码文本
-      // 如果Redis连接正常，则将验证码存储到Redis，使用配置的过期时间
-      if (redisClient && redisClient.isReady) {
-        await redisClient.set(`${securityConfig.captcha.redisKeyPrefix}user:${captchaId}`, captcha, {
-          EX: securityConfig.captcha.expiry,
-        });
+      // 生成验证码ID
+      const captchaId = generateRandomString(32);
+      
+      // 生成4位数字验证码
+      const captchaText = generateCaptchaText(4, 'number');
+      
+      // 生成验证码图像
+      const captchaImage = generateCaptchaImage(captchaText);
+      
+      // 存储验证码文本到Redis
+      if (redisClient) {
+        try {
+          await redisClient.set(`${securityConfig.captcha.redisKeyPrefix}user:${captchaId}`, captchaText, {
+            EX: securityConfig.captcha.expiry,
+          });
+        } catch (error) {
+          console.error('Redis存储验证码失败:', error);
+          // 即使存储失败也继续返回验证码
+        }
       }
+      
+      return success({
+        captchaId,
+        captchaImage, // 返回Base64编码的图像
+      }, '验证码获取成功');
     } catch (error) {
-      console.error('Redis存储验证码失败:', error);
-      // 即使存储失败也继续返回验证码
+      console.error('获取验证码失败:', error);
+      set.status = 500;
+      return { code: 500, data: null, msg: '获取验证码失败，请稍后重试' };
     }
-    
-    return success({
-      captchaId,
-      captcha, // 注意：实际项目中应该返回图像而不是文本
-    }, '验证码获取成功');
   });

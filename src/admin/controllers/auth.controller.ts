@@ -12,7 +12,9 @@ import { loginSchema, refreshTokenSchema, changePasswordSchema } from '../valida
 import { success, unauthorized, badRequest } from '../../common/utils/response';
 import { redisClient } from '../../common/config/database';
 import { generateRandomString } from '../../common/utils/crypto';
+import { generateCaptchaImage, generateCaptchaText } from '../../common/utils/captcha';
 import { jwtConfig, refreshJwtConfig, securityConfig } from '../../common/config';
+import { getConfig } from '../../common/utils/config';
 
 // 管理员认证控制器
 export const adminAuthController = new Elysia({ prefix: '/auth' })
@@ -22,23 +24,64 @@ export const adminAuthController = new Elysia({ prefix: '/auth' })
   
   // 管理员登录
   .post('/login', async ({ body, jwt, refreshJwt, set, headers }) => {
-    const { username, password } = body;
-    const result = await adminLogin(username, password, jwt.sign, refreshJwt.sign);
-    
-    if (!result) {
-      set.status = 401;
-      return unauthorized('用户名或密码错误');
+    try {
+      const { username, password, captcha, captchaId } = body;
+      
+      // 检查是否启用了后台验证码
+      const captchaEnabled = await getConfig('captcha.admin.enabled', false);
+      
+      if (captchaEnabled) {
+        // 验证码校验
+        if (!captcha || !captchaId) {
+          set.status = 400;
+          return badRequest('请提供验证码');
+        }
+        
+        // 从Redis获取验证码
+        if (redisClient) {
+          try {
+            const redisKey = `${await getConfig('captcha.redis.prefix', 'captcha:')}admin:${captchaId}`;
+            const storedCaptcha = await redisClient.get(redisKey);
+            
+            if (!storedCaptcha || storedCaptcha !== captcha) {
+              set.status = 400;
+              return badRequest('验证码错误或已过期');
+            }
+            
+            // 验证成功后删除验证码
+            await redisClient.del(redisKey);
+          } catch (error) {
+            console.warn('验证码验证失败:', error);
+            set.status = 400;
+            return badRequest('验证码验证失败');
+          }
+        } else {
+          // Redis不可用时的处理
+          console.warn('Redis不可用，跳过验证码验证');
+        }
+      }
+      
+      const result = await adminLogin(username, password, jwt.sign, refreshJwt.sign);
+      
+      if (!result) {
+        set.status = 401;
+        return unauthorized('用户名或密码错误');
+      }
+      
+      if ('error' in result) {
+        set.status = 401;
+        return unauthorized(result.error);
+      }
+      
+      // 记录管理员登录日志
+      console.log(`管理员登录: ${result.user.username} (ID: ${result.user.id}), IP: ${headers['x-forwarded-for'] || 'unknown'}`)
+      
+      return success(result, '管理员登录成功');
+    } catch (error) {
+      console.error('管理员登录失败:', error);
+      set.status = 500;
+      return { code: 500, data: null, msg: '登录失败，请稍后重试' };
     }
-    
-    if ('error' in result) {
-      set.status = 401;
-      return unauthorized(result.error);
-    }
-    
-    // 记录管理员登录日志
-    console.log(`管理员登录: ${result.user.username} (ID: ${result.user.id}), IP: ${headers['x-forwarded-for'] || 'unknown'}`)
-    
-    return success(result, '管理员登录成功');
   }, {
     body: loginSchema,
   })
@@ -58,7 +101,8 @@ export const adminAuthController = new Elysia({ prefix: '/auth' })
     }
     
     try {
-      const result = await adminLogout(user.id, bearer);
+      const userId = typeof user.id === 'string' ? parseInt(user.id, 10) : user.id;
+      const result = await adminLogout(userId, bearer);
       
       // 记录管理员登出日志
       console.log(`管理员登出: ${user.username} (ID: ${user.id}), IP: ${headers['x-forwarded-for'] || 'unknown'}`);
@@ -104,7 +148,8 @@ export const adminAuthController = new Elysia({ prefix: '/auth' })
     
     try {
       // 获取管理员权限
-      const permissions = await getAdminPermissions(user.id);
+      const userId = typeof user.id === 'string' ? parseInt(user.id, 10) : user.id;
+      const permissions = await getAdminPermissions(userId);
       
       // 返回管理员信息
       return success({
@@ -135,8 +180,9 @@ export const adminAuthController = new Elysia({ prefix: '/auth' })
       return unauthorized('无效的管理员令牌');
     }
     
+    const userId = typeof user.id === 'string' ? parseInt(user.id, 10) : user.id;
     const result = await changeAdminPassword(
-      user.id, 
+      userId, 
       body.oldPassword, 
       body.newPassword
     );
@@ -156,26 +202,52 @@ export const adminAuthController = new Elysia({ prefix: '/auth' })
   
   // 获取验证码
   .get('/captcha', async ({ set }) => {
-    // 生成验证码ID和验证码
-    const captchaId = generateRandomString(32);
-    const captcha = Math.floor(100000 + Math.random() * 900000).toString();
-    
     try {
-      // 在实际项目中，你应该使用图形验证码库生成图像
-      // 这里简化处理，直接返回验证码文本
-      // 如果Redis连接正常，则将验证码存储到Redis，使用配置的过期时间
-      if (redisClient && redisClient.isReady) {
-        await redisClient.set(`${securityConfig.captcha.redisKeyPrefix}admin:${captchaId}`, captcha, {
-          EX: securityConfig.captcha.expiry,
-        });
+      // 检查是否启用了后台验证码
+      const captchaEnabled = await getConfig('captcha.admin.enabled', false);
+      
+      if (!captchaEnabled) {
+        set.status = 400;
+        return badRequest('后台验证码功能未启用');
       }
+      
+      // 从数据库获取验证码配置
+      const captchaLength = await getConfig('captcha.length', 4);
+      const captchaType = await getConfig('captcha.type', 'number');
+      const captchaExpiry = await getConfig('captcha.expiry', 300);
+      const redisPrefix = await getConfig('captcha.redis.prefix', 'captcha:');
+      
+      // 生成验证码ID
+      const captchaId = generateRandomString(32);
+      
+      // 生成验证码文本
+      const captchaText = generateCaptchaText(captchaLength, captchaType);
+      
+      // 生成验证码图像
+      const captchaImage = generateCaptchaImage(captchaText);
+      
+      // 存储验证码文本到Redis
+      if (redisClient) {
+        try {
+          await redisClient.set(`${redisPrefix}admin:${captchaId}`, captchaText, {
+            EX: captchaExpiry,
+          });
+        } catch (error) {
+          console.error('Redis存储验证码失败:', error);
+          // 即使存储失败也继续返回验证码
+        }
+      } else {
+        console.warn('Redis不可用，验证码无法正常工作');
+      }
+      
+      return success({
+        captchaId,
+        captchaImage, // 返回Base64编码的图像
+        enabled: captchaEnabled,
+      }, '验证码获取成功');
     } catch (error) {
-      console.error('Redis存储验证码失败:', error);
-      // 即使存储失败也继续返回验证码
+      console.error('获取验证码失败:', error);
+      set.status = 500;
+      return { code: 500, data: null, msg: '获取验证码失败，请稍后重试' };
     }
-    
-    return success({
-      captchaId,
-      captcha, // 注意：实际项目中应该返回图像而不是文本
-    }, '验证码获取成功');
   });

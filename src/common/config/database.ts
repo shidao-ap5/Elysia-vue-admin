@@ -1,5 +1,5 @@
 import { PrismaClient } from '@prisma/client';
-import { createClient } from 'redis';
+import { RedisHelper } from '../utils/redis-helper';
 
 // 数据库连接配置
 const DB_CONFIG = {
@@ -12,10 +12,10 @@ const DB_CONFIG = {
 
 // Redis配置
 const REDIS_CONFIG = {
-  enabled: false, // 默认禁用Redis，避免无Redis环境下的错误
-  host: 'localhost',
-  port: 6379,
-  password: ''
+  enabled: process.env.REDIS_ENABLED !== 'false', // 默认启用，除非明确设置为false
+  host: process.env.REDIS_HOST || 'localhost',
+  port: parseInt(process.env.REDIS_PORT || '6379'),
+  password: process.env.REDIS_PASSWORD || ''
 };
 
 // 创建Prisma客户端实例
@@ -38,91 +38,62 @@ export const getPrisma = (): PrismaClient => {
 
 export const prisma = getPrisma();
 
-// 创建Redis客户端实例
-let redisClientInstance: any;
+// 创建Redis辅助类实例
+const redisUrl = REDIS_CONFIG.password 
+  ? `redis://:${REDIS_CONFIG.password}@${REDIS_CONFIG.host}:${REDIS_CONFIG.port}` 
+  : `redis://${REDIS_CONFIG.host}:${REDIS_CONFIG.port}`;
 
-export const getRedisClient = () => {
-  // 如果Redis未启用，返回模拟客户端
-  if (!REDIS_CONFIG.enabled && !(process.env.REDIS_ENABLED === 'true')) {
-    return {
-      isReady: false,
-      isOpen: false,
-      connect: async () => console.log('Redis is disabled'),
-      disconnect: async () => {},
-      set: async () => {},
-      get: async () => null,
-      expire: async () => {},
-      on: () => {}
-    };
+export const redisHelper = new RedisHelper({
+  url: redisUrl,
+  enabled: REDIS_CONFIG.enabled,
+  onError: (err) => {
+    console.error('Redis错误:', err.message);
+  },
+  onConnect: () => {
+    console.log('Redis连接已建立');
+  },
+  onReady: () => {
+    console.log('Redis客户端已就绪');
   }
-  
-  if (!redisClientInstance) {
-    try {
-      const redisHost = process.env.REDIS_HOST || REDIS_CONFIG.host;
-      const redisPort = parseInt(process.env.REDIS_PORT || REDIS_CONFIG.port.toString());
-      const redisPassword = process.env.REDIS_PASSWORD || REDIS_CONFIG.password;
+});
 
-      const url = redisPassword 
-        ? `redis://:${redisPassword}@${redisHost}:${redisPort}` 
-        : `redis://${redisHost}:${redisPort}`;
-
-      redisClientInstance = createClient({
-        url: url,
-        socket: {
-          reconnectStrategy: (retries) => {
-            // 重试策略：最多尝试3次，每次间隔1秒
-            if (retries > 3) {
-              console.warn('Redis连接失败，将使用模拟客户端');
-              return false;
-            }
-            return 1000;
-          }
-        }
-      });
-
-      // 设置错误处理
-      redisClientInstance.on('error', (err: Error) => {
-        console.error('Redis Error:', err);
-      });
-    } catch (error) {
-      console.error('Failed to create Redis client:', error);
-      // 返回模拟客户端，避免应用崩溃
-      return {
-        isReady: false,
-        isOpen: false,
-        connect: async () => console.log('Using mock Redis client'),
-        disconnect: async () => {},
-        set: async () => {},
-        get: async () => null,
-        expire: async () => {},
-        on: () => {}
-      };
-    }
-  }
-  
-  return redisClientInstance;
+// 导出Redis客户端接口
+export const redisClient = {
+  set: async (key: string, value: string, options?: { EX?: number }) => {
+    return await redisHelper.set(key, value, options);
+  },
+  get: async (key: string) => {
+    return await redisHelper.get(key);
+  },
+  del: async (key: string) => {
+    return await redisHelper.del(key);
+  },
+  expire: async (key: string, seconds: number) => {
+    return await redisHelper.expire(key, seconds);
+  },
+  isReady: true // 始终返回true，内部会处理连接问题
 };
-
-export const redisClient = getRedisClient();
 
 // 初始化Redis连接
 export const initRedis = async () => {
   try {
     // 如果Redis未启用，直接返回成功
-    if (!REDIS_CONFIG.enabled && !(process.env.REDIS_ENABLED === 'true')) {
+    if (!REDIS_CONFIG.enabled) {
       console.log('Redis is disabled, skipping connection');
       return true;
     }
     
-    // 只在Redis客户端存在且未连接时连接
-    if (redisClient && !redisClient.isReady && redisClient.connect) {
-      await redisClient.connect();
+    // 使用新的redisHelper连接
+    const connected = await redisHelper.connect();
+    if (connected) {
       console.log('Redis connection established');
+    } else {
+      console.warn('Redis connection failed, but application will continue');
     }
     return true;
   } catch (error) {
-    console.error('Redis connection failed:', error);
-    console.warn('Continuing without Redis, token blacklist will not work');
+    console.error('Redis connection error:', error instanceof Error ? error.message : String(error));
+    console.warn('Continuing without Redis, token blacklist and captcha may not work properly');
     return true; // 返回true，允许应用继续运行
   }
 };
@@ -156,16 +127,20 @@ export const initDatabase = async () => {
 // 关闭数据库连接
 export const closeDatabase = async () => {
   try {
+    // 关闭Prisma连接
     if (prismaInstance) {
       await prismaInstance.$disconnect();
+      console.log('MySQL connection closed');
     }
     
-    if (redisClientInstance && redisClientInstance.isReady && redisClientInstance.disconnect) {
-      await redisClientInstance.disconnect();
+    // 关闭Redis连接
+    if (REDIS_CONFIG.enabled) {
+      await redisHelper.disconnect();
+      console.log('Redis connection closed');
     }
     
-    console.log('Database connections closed');
+    console.log('All database connections closed successfully');
   } catch (error) {
-    console.error('Error closing database connections:', error);
+    console.error('Error closing database connections:', error instanceof Error ? error.message : String(error));
   }
 };

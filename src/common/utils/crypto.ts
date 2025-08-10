@@ -57,11 +57,24 @@ export function verifyPassword(password: string, hashedPassword: string): boolea
 /**
  * 生成随机字符串
  * @param length 字符串长度
+ * @param charset 字符集，默认为十六进制字符
  * @returns 随机字符串
  */
-export function generateRandomString(length: number): string {
-  const bytes = crypto.randomBytes(Math.ceil(length / 2));
-  return bytes.toString('hex').slice(0, length);
+export function generateRandomString(length: number, charset?: string): string {
+  if (!charset) {
+    // 默认行为：生成十六进制字符串
+    const bytes = crypto.randomBytes(Math.ceil(length / 2));
+    return bytes.toString('hex').slice(0, length);
+  }
+  
+  // 使用自定义字符集
+  const chars = charset;
+  let result = '';
+  for (let i = 0; i < length; i++) {
+    const randomIndex = crypto.randomInt(0, chars.length);
+    result += chars[randomIndex];
+  }
+  return result;
 }
 
 /**

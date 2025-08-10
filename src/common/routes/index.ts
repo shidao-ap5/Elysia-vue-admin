@@ -1,6 +1,7 @@
 import { Elysia } from 'elysia';
 import { adminAuthController } from '../../admin/controllers/auth.controller';
 import { apiAuthController } from '../../api/controllers/auth.controller';
+import { configController } from '../../api/controllers/config.controller';
 import { appInfo } from '../config';
 import { getConfig, getConfigSync } from '../utils/config';
 
@@ -25,8 +26,7 @@ export const appRouter = new Elysia()
   .group('/admin', app => app
     // 管理员认证相关路由
     .use(adminAuthController)
-    // 导入管理员配置控制器
-    .use(import('../../admin/controllers/config.controller').then(m => m.configController))
+
     // 后续可以添加更多管理员模块路由
     // .use(adminUserController)
     // .use(adminRoleController)
@@ -37,6 +37,8 @@ export const appRouter = new Elysia()
   .group('/api', app => app
     // 用户认证相关路由
     .use(apiAuthController)
+    // 网站配置相关路由
+    .use(configController)
     // 后续可以添加更多用户模块路由
     // .use(userProfileController)
     // .use(userArticleController)
