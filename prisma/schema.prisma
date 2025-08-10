@@ -1,0 +1,208 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+// 管理员表
+model Admin {
+  id            Int      @id @default(autoincrement())
+  username      String   @unique @db.VarChar(50)
+  password      String   @db.VarChar(255)
+  realName      String?  @map("real_name") @db.VarChar(50)
+  email         String?  @unique @db.VarChar(100)
+  avatar        String?  @db.VarChar(255)
+  phone         String?  @db.VarChar(20)
+  status        Int      @default(1) // 1: 启用, 0: 禁用
+  lastLoginIp   String?  @map("last_login_ip") @db.VarChar(50)
+  lastLoginTime DateTime? @map("last_login_time")
+  loginCount    Int      @default(0) @map("login_count")
+  remark        String?  @db.VarChar(255)
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+  deletedAt     DateTime? @map("deleted_at")
+  roles         AdminRoleRelation[]
+
+  @@map("ely_admin")
+}
+
+// 用户表（前台用户）
+model User {
+  id            Int      @id @default(autoincrement())
+  username      String   @unique @db.VarChar(50)
+  password      String   @db.VarChar(255)
+  nickname      String?  @db.VarChar(50)
+  realName      String?  @map("real_name") @db.VarChar(50)
+  email         String?  @unique @db.VarChar(100)
+  avatar        String?  @db.VarChar(255)
+  phone         String?  @db.VarChar(20)
+  gender        Int      @default(0) // 0: 未知, 1: 男, 2: 女
+  birthday      DateTime? @db.Date
+  status        Int      @default(1) // 1: 启用, 0: 禁用
+  lastLoginIp   String?  @map("last_login_ip") @db.VarChar(50)
+  lastLoginTime DateTime? @map("last_login_time")
+  loginCount    Int      @default(0) @map("login_count")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+  deletedAt     DateTime? @map("deleted_at")
+  groups        UserGroupRelation[]
+
+  @@map("ely_user")
+}
+
+// 管理员角色表
+model AdminRole {
+  id          Int      @id @default(autoincrement())
+  name        String   @db.VarChar(50)
+  code        String   @unique @db.VarChar(50)
+  description String?  @db.VarChar(255)
+  status      Int      @default(1) // 1: 启用, 0: 禁用
+  sort        Int      @default(0)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  deletedAt   DateTime? @map("deleted_at")
+  admins      AdminRoleRelation[]
+  permissions RolePermissionRelation[]
+
+  @@map("ely_admin_role")
+}
+
+// 管理员-角色关联表
+model AdminRoleRelation {
+  id        Int      @id @default(autoincrement())
+  adminId   Int      @map("admin_id")
+  roleId    Int      @map("role_id")
+  createdAt DateTime @default(now()) @map("created_at")
+  admin     Admin    @relation(fields: [adminId], references: [id], onDelete: Cascade)
+  role      AdminRole @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@unique([adminId, roleId])
+  @@map("ely_admin_role_relation")
+}
+
+// 管理后台菜单表
+model AdminMenu {
+  id          Int      @id @default(autoincrement())
+  parentId    Int?     @default(0) @map("parent_id")
+  name        String   @db.VarChar(50)
+  path        String?  @db.VarChar(100)
+  component   String?  @db.VarChar(100)
+  redirect    String?  @db.VarChar(100)
+  title       String   @db.VarChar(50)
+  icon        String?  @db.VarChar(50)
+  sort        Int      @default(0)
+  hidden      Boolean  @default(false)
+  alwaysShow  Boolean  @default(false) @map("always_show")
+  keepAlive   Boolean  @default(false) @map("keep_alive")
+  target      String?  @default("_self") @db.VarChar(20)
+  permission  String?  @db.VarChar(100)
+  status      Int      @default(1)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  permissions Permission[]
+
+  @@map("ely_admin_menu")
+}
+
+// 权限表
+model Permission {
+  id          Int      @id @default(autoincrement())
+  name        String   @db.VarChar(50)
+  code        String   @unique @db.VarChar(100)
+  type        Int      @default(1) // 1: 菜单, 2: 按钮, 3: API
+  typeCode    String   @map("type_code") @db.VarChar(20) // menu, button, api
+  menuId      Int?     @map("menu_id")
+  apiPath     String?  @map("api_path") @db.VarChar(100)
+  apiMethod   String?  @map("api_method") @db.VarChar(10)
+  status      Int      @default(1) // 1: 启用, 0: 禁用
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  menu        AdminMenu? @relation(fields: [menuId], references: [id], onDelete: SetNull)
+  roles       RolePermissionRelation[]
+
+  @@unique([typeCode, code])
+  @@map("ely_permission")
+}
+
+// 角色-权限关联表
+model RolePermissionRelation {
+  id           Int        @id @default(autoincrement())
+  roleId       Int        @map("role_id")
+  permissionId Int        @map("permission_id")
+  createdAt    DateTime   @default(now()) @map("created_at")
+  role         AdminRole  @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@unique([roleId, permissionId])
+  @@map("ely_role_permission_relation")
+}
+
+// 用户组表
+model UserGroup {
+  id          Int      @id @default(autoincrement())
+  name        String   @db.VarChar(50)
+  code        String   @unique @db.VarChar(50)
+  description String?  @db.VarChar(255)
+  status      Int      @default(1) // 1: 启用, 0: 禁用
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  deletedAt   DateTime? @map("deleted_at")
+  users       UserGroupRelation[]
+
+  @@map("ely_user_group")
+}
+
+// 用户-用户组关联表
+model UserGroupRelation {
+  id        Int       @id @default(autoincrement())
+  userId    Int       @map("user_id")
+  groupId   Int       @map("group_id")
+  createdAt DateTime  @default(now()) @map("created_at")
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  group     UserGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, groupId])
+  @@map("ely_user_group_relation")
+}
+
+// 系统日志表
+model SystemLog {
+  id           Int       @id @default(autoincrement())
+  userId       Int?      @map("user_id")
+  username     String?   @db.VarChar(50)
+  operation    String    @db.VarChar(100)
+  method       String?   @db.VarChar(10)
+  path         String?   @db.VarChar(100)
+  status       Int?      
+  ip           String?   @db.VarChar(50)
+  userAgent    String?   @map("user_agent") @db.VarChar(255)
+  requestData  String?   @map("request_data") @db.Text
+  responseData String?   @map("response_data") @db.Text
+  executionTime Int?     @map("execution_time")
+  userType     String?   @map("user_type") @db.VarChar(10) // admin 或 user
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  @@map("ely_system_log")
+}
+
+// 系统配置表
+model Config {
+  id          Int      @id @default(autoincrement())
+  group       String   @db.VarChar(50) // 分组: system, upload, security等
+  name        String   @db.VarChar(50) // 配置名称
+  key         String   @unique @db.VarChar(100) // 配置键
+  value       String   @db.Text // 配置值
+  type        String   @default("string") @db.VarChar(20) // 值类型: string, number, boolean, json
+  description String?  @db.VarChar(255) // 描述
+  sort        Int      @default(0) // 排序
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("ely_config")
+}
