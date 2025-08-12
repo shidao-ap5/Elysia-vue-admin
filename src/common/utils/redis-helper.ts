@@ -49,12 +49,32 @@ export class RedisHelper {
       return true;
     }
 
+    // 如果之前连接失败，先关闭旧连接
+    if (this.client) {
+      try {
+        await this.client.quit().catch(() => {});
+        this.client = null;
+      } catch (error) {
+        console.warn('Error while closing previous Redis connection:', 
+          error instanceof Error ? error.message : String(error));
+      }
+    }
+
     if (this.isConnecting) {
       console.log('Redis connection already in progress');
-      return false;
+      
+      // 等待已有的连接尝试完成
+      let attempts = 0;
+      while (this.isConnecting && attempts < 10) {
+        await new Promise(resolve => setTimeout(resolve, 500));
+        attempts++;
+      }
+      
+      return this.client?.isOpen || false;
     }
 
     this.isConnecting = true;
+    console.log('Establishing Redis connection...');
 
     try {
       this.client = createClient({
@@ -62,18 +82,30 @@ export class RedisHelper {
         socket: {
           connectTimeout: this.connectionTimeout,
           reconnectStrategy: (retries) => {
-            if (retries > 3) {
-              console.warn(`Redis reconnect attempt ${retries} failed`);
-              return new Error('Redis connection retries exhausted');
-            }
-            return Math.min(retries * 100, 3000); // 指数退避策略
-          }
-        }
+            const delay = Math.min(retries * 100, 3000); // 指数退避策略
+            console.log(`Redis reconnect attempt ${retries}, retrying in ${delay}ms`);
+            return delay;
+          },
+          keepAlive: 5000, // 开启TCP keepalive 每5秒发送一次keepalive包
+          noDelay: true, // 禁用Nagle算法，提高实时性
+          timeout: 10000 // 增加socket操作超时
+        },
+        pingInterval: 10000 // 每10秒ping一次服务器保持连接
       });
 
       // 错误处理
       this.client.on('error', (err) => {
-        console.error('Redis client error:', err.message);
+        // 更精细的错误处理，区分不同类型的错误
+        if (err.message.includes('Socket closed unexpectedly')) {
+          console.warn('Redis connection dropped: Socket closed unexpectedly. Reconnecting...');
+        } else if (err.message.includes('ECONNREFUSED')) {
+          console.error('Redis server refused connection. Check if Redis is running.');
+        } else if (err.message.includes('ETIMEDOUT')) {
+          console.error('Redis connection timed out. Check network or server status.');
+        } else {
+          console.error('Redis client error:', err.message);
+        }
+        
         if (this.options.onError) {
           this.options.onError(err);
         }
@@ -157,57 +189,80 @@ export class RedisHelper {
    * @param fallback 操作失败时的回退值
    */
   async safeExecute<T>(operation: (client: RedisClientType) => Promise<T>, fallback?: T): Promise<T | undefined> {
+    // 如果Redis已禁用，直接返回fallback
     if (!this.options.enabled) {
       return fallback;
     }
 
-    if (!this.client?.isOpen) {
-      try {
-        const connected = await this.connect();
-        if (!connected) {
+    // 重试次数和延迟
+    let retries = 0;
+    const maxRetries = 3;
+    const retryDelay = 1000; // 1秒重试延迟
+
+    // 执行Redis操作的函数
+    const executeOperation = async (): Promise<T | undefined> => {
+      // 检查客户端状态，如果未连接则尝试重连
+      if (!this.client?.isOpen) {
+        try {
+          console.log('Redis client not connected, attempting to connect...');
+          const connected = await this.connect();
+          if (!connected) {
+            console.warn('Failed to connect to Redis, returning fallback value');
+            return fallback;
+          }
+        } catch (error) {
+          console.error('Failed to connect to Redis:', error instanceof Error ? error.message : String(error));
           return fallback;
         }
-      } catch (error) {
-        console.error('Failed to connect to Redis:', error instanceof Error ? error.message : String(error));
+      }
+
+      // 确保客户端存在
+      if (!this.client) {
         return fallback;
       }
-    }
 
-    try {
-      if (this.client) {
+      try {
+        // 执行实际操作
         return await operation(this.client);
-      }
-      return fallback;
-    } catch (error) {
-      console.error('Redis operation error:', error instanceof Error ? error.message : String(error));
-      
-      // 如果是连接错误，尝试重连
-      if (error instanceof Error && 
-         (error.message.includes('Socket closed') || 
-          error.message.includes('Connection is closed') ||
-          error.message.includes('not connected'))) {
+      } catch (error) {
+        const errorMessage = error instanceof Error ? error.message : String(error);
         
-        if (this.reconnectAttempts < this.maxReconnectAttempts) {
-          this.reconnectAttempts++;
-          console.log(`Attempting to reconnect to Redis (${this.reconnectAttempts}/${this.maxReconnectAttempts})...`);
+        // 判断是否是连接相关错误
+        const isConnectionError = errorMessage.includes('Socket closed') || 
+                                  errorMessage.includes('Connection is closed') ||
+                                  errorMessage.includes('not connected') ||
+                                  errorMessage.includes('connection lost') ||
+                                  errorMessage.includes('stream isn');
+        
+        if (isConnectionError && retries < maxRetries) {
+          // 连接错误时递增重试计数
+          retries++;
+          console.warn(`Redis operation failed due to connection issue. Retrying (${retries}/${maxRetries})...`);
           
-          // 延迟重连
-          await new Promise(resolve => setTimeout(resolve, this.reconnectDelay * this.reconnectAttempts));
+          // 重置客户端状态
+          this.client = null;
           
-          try {
-            await this.connect();
-            if (this.client?.isOpen) {
-              return await operation(this.client);
-            }
-          } catch (reconnectError) {
-            console.error('Redis reconnect failed:', 
-              reconnectError instanceof Error ? reconnectError.message : String(reconnectError));
-          }
+          // 延迟后重试
+          await new Promise(resolve => setTimeout(resolve, retryDelay));
+          
+          // 重试操作
+          return executeOperation();
         }
+        
+        // 记录错误但不阻止应用程序
+        if (isConnectionError) {
+          console.error('Redis connection error after retries:', errorMessage);
+        } else {
+          console.error('Redis operation error:', errorMessage);
+        }
+        
+        // 其他错误或重试次数超过限制，返回fallback
+        return fallback;
       }
-      
-      return fallback;
-    }
+    };
+
+    // 启动操作执行
+    return executeOperation();
   }
 
   /**

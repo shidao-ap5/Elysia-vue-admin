@@ -1,5 +1,7 @@
 import { Elysia } from 'elysia';
 import { adminAuthController } from '../../admin/controllers/auth.controller';
+import { adminController } from '../../admin/controllers/admin.controller';
+import { menuController } from '../../admin/controllers/menu.controller';
 import { apiAuthController } from '../../api/controllers/auth.controller';
 import { configController } from '../../api/controllers/config.controller';
 import { appInfo } from '../config';
@@ -26,11 +28,13 @@ export const appRouter = new Elysia()
   .group('/admin', app => app
     // 管理员认证相关路由
     .use(adminAuthController)
-
+    // 管理员管理相关路由
+    .use(adminController)
+    // 菜单管理相关路由
+    .use(menuController)
+    
     // 后续可以添加更多管理员模块路由
-    // .use(adminUserController)
     // .use(adminRoleController)
-    // .use(adminMenuController)
   )
   
   // 用户API相关路由 - 前缀 /api

@@ -10,7 +10,7 @@ import {
 } from '../services/auth.service';
 import { loginSchema, refreshTokenSchema, changePasswordSchema } from '../validators/auth.validator';
 import { success, unauthorized, badRequest } from '../../common/utils/response';
-import { redisClient } from '../../common/config/database';
+import { redisClient, prisma } from '../../common/config/database';
 import { generateRandomString } from '../../common/utils/crypto';
 import { generateCaptchaImage, generateCaptchaText } from '../../common/utils/captcha';
 import { jwtConfig, refreshJwtConfig, securityConfig } from '../../common/config';
@@ -147,15 +147,68 @@ export const adminAuthController = new Elysia({ prefix: '/auth' })
     }
     
     try {
-      // 获取管理员权限
       const userId = typeof user.id === 'string' ? parseInt(user.id, 10) : user.id;
+      
+      // 从数据库获取管理员完整信息
+      const adminDetails = await prisma.admin.findUnique({
+        where: { id: userId },
+        select: {
+          id: true,
+          username: true,
+          realName: true,
+          email: true,
+          phone: true,
+          avatar: true,
+          status: true,
+          lastLoginTime: true,
+          loginCount: true,
+          createdAt: true,
+          updatedAt: true,
+          roles: {
+            include: {
+              role: {
+                select: {
+                  id: true,
+                  name: true,
+                  code: true
+                }
+              }
+            }
+          }
+        }
+      });
+      
+      if (!adminDetails) {
+        set.status = 404;
+        return { code: 404, data: null, msg: '管理员不存在' };
+      }
+      
+      // 获取管理员权限
       const permissions = await getAdminPermissions(userId);
       
-      // 返回管理员信息
+      // 处理角色数据
+      const roles = adminDetails.roles.map(r => ({
+        id: r.role.id,
+        name: r.role.name,
+        code: r.role.code
+      }));
+      
+      // 返回管理员详细信息
       return success({
-        id: user.id,
-        username: user.username,
-        roles: user.roles,
+        id: adminDetails.id,
+        username: adminDetails.username,
+        realName: adminDetails.realName,
+        email: adminDetails.email,
+        phone: adminDetails.phone,
+        avatar: adminDetails.avatar,
+        status: adminDetails.status,
+        lastLoginTime: adminDetails.lastLoginTime,
+        loginCount: adminDetails.loginCount,
+        createdAt: adminDetails.createdAt,
+        updatedAt: adminDetails.updatedAt,
+        roles: roles,
+        roleNames: roles.map(r => r.name),
+        roleCodes: roles.map(r => r.code),
         permissions,
         isAdmin: true
       }, '获取管理员信息成功');

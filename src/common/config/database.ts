@@ -83,16 +83,44 @@ export const initRedis = async () => {
       return true;
     }
     
-    // 使用新的redisHelper连接
-    const connected = await redisHelper.connect();
-    if (connected) {
-      console.log('Redis connection established');
-    } else {
-      console.warn('Redis connection failed, but application will continue');
+    // 使用增强后的redisHelper尝试连接，带重试
+    let attempts = 0;
+    const maxAttempts = 3;
+    let connected = false;
+    
+    while (attempts < maxAttempts && !connected) {
+      try {
+        connected = await redisHelper.connect();
+        if (connected) {
+          console.log('Redis connection established successfully');
+          break;
+        }
+        
+        attempts++;
+        if (attempts < maxAttempts) {
+          console.warn(`Redis connection attempt ${attempts}/${maxAttempts} failed, retrying in 2 seconds...`);
+          await new Promise(resolve => setTimeout(resolve, 2000));
+        }
+      } catch (connectionError) {
+        attempts++;
+        console.error('Redis connection attempt failed:', 
+          connectionError instanceof Error ? connectionError.message : String(connectionError));
+        
+        if (attempts < maxAttempts) {
+          console.warn(`Retrying connection (${attempts}/${maxAttempts}) in 2 seconds...`);
+          await new Promise(resolve => setTimeout(resolve, 2000));
+        }
+      }
     }
-    return true;
+    
+    if (!connected) {
+      console.warn('All Redis connection attempts failed. Application will continue without Redis.');
+      console.warn('Some features like token blacklist and captcha may not work properly.');
+    }
+    
+    return true; // 即使Redis连接失败，应用也可以继续运行
   } catch (error) {
-    console.error('Redis connection error:', error instanceof Error ? error.message : String(error));
+    console.error('Redis initialization error:', error instanceof Error ? error.message : String(error));
     console.warn('Continuing without Redis, token blacklist and captcha may not work properly');
     return true; // 返回true，允许应用继续运行
   }

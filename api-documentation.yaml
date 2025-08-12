@@ -1,0 +1,1523 @@
+openapi: 3.0.0
+info:
+  title: Elysia-vue-admin API
+  description: API documentation for Elysia-vue-admin backend
+  version: 1.0.0
+  contact:
+    email: admin@example.com
+servers:
+  - url: http://localhost:3001
+    description: 本地开发服务器
+tags:
+  - name: 认证
+    description: 管理员认证相关接口
+  - name: 管理员
+    description: 管理员管理相关接口
+  - name: 菜单
+    description: 菜单管理相关接口
+
+paths:
+  #
+  # 认证相关接口
+  #
+  /admin/auth/login:
+    post:
+      tags:
+        - 认证
+      summary: 管理员登录
+      description: 管理员账号登录并获取访问令牌
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                username:
+                  type: string
+                  example: admin
+                  description: 用户名
+                password:
+                  type: string
+                  example: admin123
+                  description: 密码
+                captcha:
+                  type: string
+                  example: "1234"
+                  description: 验证码（当验证码功能开启时必须）
+                captchaId:
+                  type: string
+                  example: "a1b2c3d4e5f6"
+                  description: 验证码ID（当验证码功能开启时必须）
+              required:
+                - username
+                - password
+      responses:
+        '200':
+          description: 登录成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    example: 200
+                  msg:
+                    type: string
+                    example: 管理员登录成功
+                  data:
+                    type: object
+                    properties:
+                      token:
+                        type: string
+                        description: 访问令牌
+                      refreshToken:
+                        type: string
+                        description: 刷新令牌
+                      user:
+                        type: object
+                        properties:
+                          id:
+                            type: integer
+                          username:
+                            type: string
+                          email:
+                            type: string
+                          realName:
+                            type: string
+                          avatar:
+                            type: string
+                          roles:
+                            type: array
+                            items:
+                              type: string
+                          permissions:
+                            type: array
+                            items:
+                              type: string
+                          isAdmin:
+                            type: boolean
+        '400':
+          description: 请求参数错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: 认证失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /admin/auth/logout:
+    post:
+      tags:
+        - 认证
+      summary: 管理员登出
+      description: 管理员账号登出并使当前令牌失效
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 登出成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    example: 200
+                  msg:
+                    type: string
+                    example: 登出成功
+                  data:
+                    type: null
+        '401':
+          description: 未授权
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /admin/auth/refresh:
+    post:
+      tags:
+        - 认证
+      summary: 刷新访问令牌
+      description: 使用刷新令牌获取新的访问令牌
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                refreshToken:
+                  type: string
+                  description: 刷新令牌
+              required:
+                - refreshToken
+      responses:
+        '200':
+          description: 刷新成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    example: 200
+                  msg:
+                    type: string
+                    example: 刷新成功
+                  data:
+                    type: object
+                    properties:
+                      token:
+                        type: string
+                        description: 新的访问令牌
+        '401':
+          description: 刷新令牌无效或已过期
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /admin/auth/profile:
+    get:
+      tags:
+        - 认证
+      summary: 获取管理员信息
+      description: 获取当前登录的管理员信息和权限
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 获取成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    example: 200
+                  msg:
+                    type: string
+                    example: 获取管理员信息成功
+                  data:
+                    type: object
+                    properties:
+                      id:
+                        type: integer
+                      username:
+                        type: string
+                      roles:
+                        type: array
+                        items:
+                          type: string
+                      permissions:
+                        type: array
+                        items:
+                          type: string
+                      isAdmin:
+                        type: boolean
+        '401':
+          description: 未授权
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /admin/auth/change-password:
+    post:
+      tags:
+        - 认证
+      summary: 修改管理员密码
+      description: 修改当前登录的管理员密码
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                oldPassword:
+                  type: string
+                  description: 旧密码
+                newPassword:
+                  type: string
+                  description: 新密码
+              required:
+                - oldPassword
+                - newPassword
+      responses:
+        '200':
+          description: 密码修改成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    example: 200
+                  msg:
+                    type: string
+                    example: 密码修改成功
+                  data:
+                    type: null
+        '400':
+          description: 请求参数错误或原密码错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: 未授权
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /admin/auth/captcha:
+    get:
+      tags:
+        - 认证
+      summary: 获取验证码
+      description: 获取登录验证码
+      responses:
+        '200':
+          description: 验证码获取成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    example: 200
+                  msg:
+                    type: string
+                    example: 验证码获取成功
+                  data:
+                    type: object
+                    properties:
+                      captchaId:
+                        type: string
+                        description: 验证码ID
+                      captchaImage:
+                        type: string
+                        description: 验证码图片（Base64编码）
+                      enabled:
+                        type: boolean
+                        description: 验证码是否启用
+        '400':
+          description: 验证码功能未启用
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  #
+  # 管理员管理相关接口
+  #
+  /admin/admin/list:
+    get:
+      tags:
+        - 管理员
+      summary: 获取管理员列表
+      description: 获取管理员列表，支持分页和条件筛选
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          description: 页码（默认为1）
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          description: 每页数量（默认为10）
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 10
+        - name: username
+          in: query
+          description: 用户名筛选
+          schema:
+            type: string
+        - name: status
+          in: query
+          description: 状态筛选（0：禁用，1：启用）
+          schema:
+            type: integer
+            enum: [0, 1]
+        - name: roleId
+          in: query
+          description: 角色ID筛选
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 获取成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    example: 200
+                  msg:
+                    type: string
+                    example: 获取管理员列表成功
+                  data:
+                    type: object
+                    properties:
+                      list:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/Admin'
+                      pagination:
+                        $ref: '#/components/schemas/Pagination'
+        '401':
+          description: 未授权
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /admin/admin/detail/{id}:
+    get:
+      tags:
+        - 管理员
+      summary: 获取管理员详情
+      description: 获取指定ID的管理员详细信息
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          description: 管理员ID
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 获取成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    example: 200
+                  msg:
+                    type: string
+                    example: 获取管理员详情成功
+                  data:
+                    $ref: '#/components/schemas/Admin'
+        '400':
+          description: 参数错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: 管理员不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /admin/admin/myself:
+    get:
+      tags:
+        - 管理员
+      summary: 获取当前管理员信息
+      description: 获取当前登录的管理员详细信息（用于个人中心）
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 获取成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    example: 200
+                  msg:
+                    type: string
+                    example: 获取个人信息成功
+                  data:
+                    $ref: '#/components/schemas/AdminProfile'
+        '401':
+          description: 未授权
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: 获取个人信息失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /admin/admin/add:
+    post:
+      tags:
+        - 管理员
+      summary: 添加管理员
+      description: 创建新的管理员账号
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminCreate'
+      responses:
+        '200':
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    example: 200
+                  msg:
+                    type: string
+                    example: 创建管理员成功
+                  data:
+                    type: object
+                    properties:
+                      id:
+                        type: integer
+                        description: 新创建的管理员ID
+                      username:
+                        type: string
+                        description: 新创建的管理员用户名
+        '400':
+          description: 参数错误或用户名已存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: 未授权
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /admin/admin/edit/{id}:
+    post:
+      tags:
+        - 管理员
+      summary: 编辑管理员
+      description: 编辑指定ID的管理员信息
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          description: 管理员ID
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminUpdate'
+      responses:
+        '200':
+          description: 更新成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    example: 200
+                  msg:
+                    type: string
+                    example: 更新管理员成功
+                  data:
+                    type: null
+        '400':
+          description: 参数错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: 未授权
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: 管理员不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /admin/admin/delete/{id}:
+    post:
+      tags:
+        - 管理员
+      summary: 删除管理员
+      description: 删除指定ID的管理员
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          description: 管理员ID
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 删除成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    example: 200
+                  msg:
+                    type: string
+                    example: 删除管理员成功
+                  data:
+                    type: null
+        '400':
+          description: 参数错误或不能删除当前登录的管理员账号
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: 未授权
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: 管理员不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /admin/admin/edit-self:
+    post:
+      tags:
+        - 管理员
+      summary: 编辑当前管理员信息
+      description: 编辑当前登录的管理员个人信息
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminProfileUpdate'
+      responses:
+        '200':
+          description: 更新成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    example: 200
+                  msg:
+                    type: string
+                    example: 更新个人信息成功
+                  data:
+                    type: null
+        '400':
+          description: 参数错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: 未授权
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  #
+  # 菜单管理相关接口
+  #
+  /admin/menu/route:
+    get:
+      tags:
+        - 菜单
+      summary: 获取菜单路由
+      description: 根据当前管理员权限获取可访问的菜单路由
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 获取成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    example: 200
+                  msg:
+                    type: string
+                    example: 获取菜单路由成功
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MenuRoute'
+        '401':
+          description: 未授权
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /admin/menu/list:
+    get:
+      tags:
+        - 菜单
+      summary: 获取菜单列表
+      description: 获取菜单列表，支持分页和条件筛选
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          description: 页码（默认为1）
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          description: 每页数量（默认为100）
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 100
+        - name: name
+          in: query
+          description: 名称筛选（支持模糊查询）
+          schema:
+            type: string
+        - name: status
+          in: query
+          description: 状态筛选（0：禁用，1：启用）
+          schema:
+            type: integer
+            enum: [0, 1]
+      responses:
+        '200':
+          description: 获取成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    example: 200
+                  msg:
+                    type: string
+                    example: 获取菜单列表成功
+                  data:
+                    type: object
+                    properties:
+                      list:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/Menu'
+                      pagination:
+                        $ref: '#/components/schemas/Pagination'
+        '401':
+          description: 未授权
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /admin/menu/all:
+    get:
+      tags:
+        - 菜单
+      summary: 获取所有菜单
+      description: 获取所有菜单（树形结构），常用于下拉选择
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 获取成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    example: 200
+                  msg:
+                    type: string
+                    example: 获取所有菜单成功
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MenuTree'
+        '401':
+          description: 未授权
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /admin/menu/detail/{id}:
+    get:
+      tags:
+        - 菜单
+      summary: 获取菜单详情
+      description: 获取指定ID的菜单详细信息
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          description: 菜单ID
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 获取成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    example: 200
+                  msg:
+                    type: string
+                    example: 获取菜单详情成功
+                  data:
+                    $ref: '#/components/schemas/Menu'
+        '400':
+          description: 参数错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: 菜单不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /admin/menu/add:
+    post:
+      tags:
+        - 菜单
+      summary: 添加菜单
+      description: 创建新的菜单项
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MenuCreate'
+      responses:
+        '200':
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    example: 200
+                  msg:
+                    type: string
+                    example: 创建菜单成功
+                  data:
+                    type: object
+                    properties:
+                      id:
+                        type: integer
+                        description: 新创建的菜单ID
+        '400':
+          description: 参数错误或菜单路径已存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: 未授权
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /admin/menu/edit/{id}:
+    post:
+      tags:
+        - 菜单
+      summary: 编辑菜单
+      description: 编辑指定ID的菜单信息
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          description: 菜单ID
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MenuUpdate'
+      responses:
+        '200':
+          description: 更新成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    example: 200
+                  msg:
+                    type: string
+                    example: 更新菜单成功
+                  data:
+                    type: null
+        '400':
+          description: 参数错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: 未授权
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: 菜单不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /admin/menu/delete/{id}:
+    post:
+      tags:
+        - 菜单
+      summary: 删除菜单
+      description: 删除指定ID的菜单
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          description: 菜单ID
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 删除成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    example: 200
+                  msg:
+                    type: string
+                    example: 删除菜单成功
+                  data:
+                    type: null
+        '400':
+          description: 参数错误或该菜单下有子菜单
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: 未授权
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: 菜单不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /admin/menu/status/{id}:
+    post:
+      tags:
+        - 菜单
+      summary: 更新菜单状态
+      description: 更新指定ID的菜单状态（启用/禁用）
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          description: 菜单ID
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status:
+                  type: integer
+                  enum: [0, 1]
+                  description: 菜单状态（0：禁用，1：启用）
+              required:
+                - status
+      responses:
+        '200':
+          description: 更新成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    example: 200
+                  msg:
+                    type: string
+                    example: 更新菜单状态成功
+                  data:
+                    type: null
+        '400':
+          description: 参数错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: 未授权
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: 菜单不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    ErrorResponse:
+      type: object
+      properties:
+        code:
+          type: integer
+          example: 400
+        msg:
+          type: string
+          example: 请求参数错误
+        data:
+          type: null
+
+    Pagination:
+      type: object
+      properties:
+        page:
+          type: integer
+          example: 1
+        pageSize:
+          type: integer
+          example: 10
+        total:
+          type: integer
+          example: 100
+        totalPages:
+          type: integer
+          example: 10
+
+    Admin:
+      type: object
+      properties:
+        id:
+          type: integer
+        username:
+          type: string
+        realName:
+          type: string
+        email:
+          type: string
+        phone:
+          type: string
+        avatar:
+          type: string
+        status:
+          type: integer
+          enum: [0, 1]
+        lastLoginTime:
+          type: string
+          format: date-time
+        loginCount:
+          type: integer
+        remark:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        roles:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: integer
+              name:
+                type: string
+              code:
+                type: string
+
+    AdminProfile:
+      type: object
+      properties:
+        id:
+          type: integer
+        username:
+          type: string
+        realName:
+          type: string
+        email:
+          type: string
+        phone:
+          type: string
+        avatar:
+          type: string
+        lastLoginTime:
+          type: string
+          format: date-time
+        loginCount:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        roles:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: integer
+              name:
+                type: string
+              code:
+                type: string
+        permissions:
+          type: array
+          items:
+            type: string
+
+    AdminCreate:
+      type: object
+      required:
+        - username
+        - password
+      properties:
+        username:
+          type: string
+          minLength: 3
+          maxLength: 50
+          example: admin2
+        password:
+          type: string
+          minLength: 6
+          maxLength: 50
+          example: admin123
+        realName:
+          type: string
+          maxLength: 50
+          example: 张三
+        email:
+          type: string
+          format: email
+          example: admin@example.com
+        phone:
+          type: string
+          pattern: '^1[3-9]\\d{9}$'
+          example: "13800138000"
+        status:
+          type: integer
+          enum: [0, 1]
+          default: 1
+          example: 1
+        remark:
+          type: string
+          maxLength: 255
+          example: 测试管理员账号
+        roleIds:
+          type: array
+          items:
+            type: integer
+          example: [1, 2]
+
+    AdminUpdate:
+      type: object
+      properties:
+        realName:
+          type: string
+          maxLength: 50
+          example: 张三
+        email:
+          type: string
+          format: email
+          example: admin@example.com
+        phone:
+          type: string
+          pattern: '^1[3-9]\\d{9}$'
+          example: "13800138000"
+        status:
+          type: integer
+          enum: [0, 1]
+          example: 1
+        remark:
+          type: string
+          maxLength: 255
+          example: 测试管理员账号
+        roleIds:
+          type: array
+          items:
+            type: integer
+          example: [1, 2]
+
+    AdminProfileUpdate:
+      type: object
+      properties:
+        realName:
+          type: string
+          maxLength: 50
+          example: 张三
+        email:
+          type: string
+          format: email
+          example: admin@example.com
+        phone:
+          type: string
+          pattern: '^1[3-9]\\d{9}$'
+          example: "13800138000"
+        avatar:
+          type: string
+          maxLength: 255
+          example: "https://example.com/avatar.png"
+
+    MenuRoute:
+      type: object
+      properties:
+        path:
+          type: string
+          example: "/dashboard"
+        name:
+          type: string
+          example: "dashboard"
+        component:
+          type: string
+          example: "views/dashboard/index"
+        redirect:
+          type: string
+          example: ""
+        meta:
+          type: object
+          properties:
+            title:
+              type: string
+              example: "仪表盘"
+            icon:
+              type: string
+              example: "dashboard"
+            hidden:
+              type: boolean
+            keepAlive:
+              type: boolean
+            sort:
+              type: integer
+        children:
+          type: array
+          items:
+            $ref: '#/components/schemas/MenuRoute'
+
+    Menu:
+      type: object
+      properties:
+        id:
+          type: integer
+        parentId:
+          type: integer
+        name:
+          type: string
+        path:
+          type: string
+        component:
+          type: string
+        redirect:
+          type: string
+        title:
+          type: string
+        icon:
+          type: string
+        sort:
+          type: integer
+        hidden:
+          type: boolean
+        alwaysShow:
+          type: boolean
+        keepAlive:
+          type: boolean
+        target:
+          type: string
+        permission:
+          type: string
+        status:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    MenuTree:
+      type: object
+      properties:
+        id:
+          type: integer
+        parentId:
+          type: integer
+        name:
+          type: string
+        path:
+          type: string
+        component:
+          type: string
+        redirect:
+          type: string
+        title:
+          type: string
+        icon:
+          type: string
+        sort:
+          type: integer
+        hidden:
+          type: boolean
+        alwaysShow:
+          type: boolean
+        keepAlive:
+          type: boolean
+        target:
+          type: string
+        permission:
+          type: string
+        status:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        children:
+          type: array
+          items:
+            $ref: '#/components/schemas/MenuTree'
+
+    MenuCreate:
+      type: object
+      required:
+        - name
+        - title
+      properties:
+        parentId:
+          type: integer
+          minimum: 0
+          default: 0
+          example: 0
+        name:
+          type: string
+          minLength: 1
+          maxLength: 50
+          example: "system"
+        title:
+          type: string
+          minLength: 1
+          maxLength: 50
+          example: "系统管理"
+        path:
+          type: string
+          maxLength: 100
+          example: "/system"
+        component:
+          type: string
+          maxLength: 100
+          example: "Layout"
+        redirect:
+          type: string
+          maxLength: 100
+          example: "/system/menu"
+        icon:
+          type: string
+          maxLength: 50
+          example: "setting"
+        permission:
+          type: string
+          maxLength: 100
+          example: "system:menu:list"
+        sort:
+          type: integer
+          minimum: 0
+          maximum: 9999
+          default: 0
+          example: 100
+        hidden:
+          type: integer
+          enum: [0, 1]
+          default: 0
+          example: 0
+        keepAlive:
+          type: integer
+          enum: [0, 1]
+          default: 0
+          example: 1
+        status:
+          type: integer
+          enum: [0, 1]
+          default: 1
+          example: 1
+
+    MenuUpdate:
+      type: object
+      properties:
+        parentId:
+          type: integer
+          minimum: 0
+          example: 0
+        name:
+          type: string
+          minLength: 1
+          maxLength: 50
+          example: "system"
+        title:
+          type: string
+          minLength: 1
+          maxLength: 50
+          example: "系统管理"
+        path:
+          type: string
+          maxLength: 100
+          example: "/system"
+        component:
+          type: string
+          maxLength: 100
+          example: "Layout"
+        redirect:
+          type: string
+          maxLength: 100
+          example: "/system/menu"
+        icon:
+          type: string
+          maxLength: 50
+          example: "setting"
+        permission:
+          type: string
+          maxLength: 100
+          example: "system:menu:list"
+        sort:
+          type: integer
+          minimum: 0
+          maximum: 9999
+          example: 100
+        hidden:
+          type: integer
+          enum: [0, 1]
+          example: 0
+        keepAlive:
+          type: integer
+          enum: [0, 1]
+          example: 1
+        status:
+          type: integer
+          enum: [0, 1]
+          example: 1
